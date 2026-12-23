@@ -1,0 +1,44 @@
+name: test
+on:
+  workflow_dispatch:
+    inputs:
+      kinds: {description: 'JSON list', default: '["cordova","capacitor","love","godot4","godot3","webview"]'}
+permissions: {contents: read}
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: {fail-fast: false, matrix: {kind: '${{ fromJSON(inputs.kinds) }}'}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: actions/cache@v4
+        with: {path: out, key: "apk-${{ matrix.kind }}-${{ hashFiles(format('tests/apps/{0}/**', matrix.kind), 'tests/apps/harness.js', 'tests/apps/godot4/build.sh') }}"}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out tests/apps/${{ matrix.kind }}/work; export OUT=$PWD/out/${{ matrix.kind }}.apk JAVA_HOME=$JAVA_HOME_21_X64 PATH=$JAVA_HOME_21_X64/bin:$PATH
+          cd tests/apps/${{ matrix.kind }}/work; bash ../build.sh; ls -la $OUT
+      - uses: actions/upload-artifact@v4
+        with: {name: 'apk-${{ matrix.kind }}', path: out, retention-days: 3}
+  sim:
+    needs: apk
+    if: always()
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy: {fail-fast: false, matrix: {kind: '${{ fromJSON(inputs.kinds) }}'}}
+    env: {GH_TOKEN: '${{ github.token }}', K: '${{ matrix.kind }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: 'apk-${{ matrix.kind }}', path: apks}
+      - run: |
+          case $K in love) h=love;; godot4) h=godot-4.5.1;; godot3) h=godot-3.6.2;; *) h=web;; esac
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][0])")
+          xcrun simctl boot $id & 
+          python3 -m pip install -q --break-system-packages pillow
+          gh release download $h -D hosts -p '*.zip'
+          wait; xcrun simctl bootstatus $id >/dev/null
+          bash tests/sim.sh $K apks/$K.apk hosts/$h-sim.zip hosts/$h.zip out $id
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'result-${{ matrix.kind }}', path: "out/*.[pl][no]g", retention-days: 7}

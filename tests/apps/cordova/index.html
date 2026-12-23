@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="background:#fff;font:13px monospace"><h3>Cordova test</h3><div id="out"></div>
+<script src="cordova.js"></script><script src="harness.js"></script><script>
+window.ASSET = 'file:///android_asset/www/';
+document.addEventListener('deviceready', function () {
+  var P = function (f) { return new Promise(f); };
+  runChecks('cordova', Object.assign({
+    platform: async function () { return cordova.platformId; },
+    device: async function () { return device.model && device.uuid ? device.model : false; },
+    network: async function () { return navigator.connection.type; },
+    statusbar: async function () { StatusBar.hide(); StatusBar.show(); return true; },
+    fileWriteRead: function () { return P(function (ok, no) {
+      resolveLocalFileSystemURL(cordova.file.dataDirectory, function (dir) {
+        dir.getFile('hello.txt', { create: true }, function (fe) { fe.createWriter(function (w) {
+          w.onwriteend = function () { fe.file(function (f) { var r = new FileReader(); r.onloadend = function () { r.result === 'héllo ✓' ? ok(f.size) : no(new Error('got ' + r.result)); }; r.readAsText(f); }, no); };
+          w.onerror = no; w.write(new Blob(['héllo ✓'], { type: 'text/plain' })); }, no); }, no); }, no); }); },
+    fileMissing: function () { return P(function (ok, no) { resolveLocalFileSystemURL(cordova.file.dataDirectory + 'nope', function () { no(new Error('found')); }, function (e) { ok(e.code === 1); }); }); },
+    fileList: function () { return P(function (ok, no) { resolveLocalFileSystemURL(cordova.file.dataDirectory, function (d) { d.createReader().readEntries(function (l) { ok(l.some(function (e) { return e.name === 'hello.txt'; })); }, no); }, no); }); },
+    fileAssets: function () { return P(function (ok, no) { resolveLocalFileSystemURL(cordova.file.applicationDirectory + 'www/index.html', function (e) { ok(e.isFile); }, no); }); },
+    fileSandbox: function () { return P(function (ok, no) { resolveLocalFileSystemURL('file:///etc/passwd', function () { no(new Error('escaped')); }, function () { ok(true); }); }); },
+    sqlite: function () { return P(function (ok, no) { var db = sqlitePlugin.openDatabase({ name: 't.db', location: 'default' });
+      db.transaction(function (t) { t.executeSql('DROP TABLE IF EXISTS t'); t.executeSql('CREATE TABLE t(a INTEGER, b TEXT)'); t.executeSql('INSERT INTO t VALUES(?,?)', [7, 'x']);
+        t.executeSql('SELECT * FROM t', [], function (t, r) { r.rows.length === 1 && r.rows.item(0).a === 7 && r.rows.item(0).b === 'x' ? ok(true) : no(new Error('rows')); }); }, no); }); },
+    unknownPluginFails: function () { return P(function (ok, no) { cordova.exec(function () { no(new Error('succeeded')); }, function () { ok(true); }, 'NoSuchPlugin', 'x', []); }); }
+  }, webChecks));
+});
+</script></body></html>

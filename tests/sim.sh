@@ -1,0 +1,30 @@
+#!/bin/bash
+# Usage: sim.sh KIND APK SIM_HOST DEVICE_HOST OUTDIR UDID
+set -uo pipefail
+kind=$1; apk=$2; sim=$3; dev=$4; out=$5; id=$6; bad=0
+mkdir -p "$out"
+if [ -f "$dev" ]; then   # the real device build: structure and signature
+  python3 -m apktoipa "$apk" -o "$out/$kind.tipa" --host "$dev" || exit 1
+  rm -rf d; mkdir d; unzip -q "$out/$kind.tipa" -d d; app=$(ls -d d/Payload/*.app)
+  codesign --verify --deep --strict --verbose=2 "$app" || bad=1
+  codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -p - || bad=1
+  codesign -dvv "$app" 2>&1 | grep -E 'Identifier|Format|flags|Sealed'
+  plutil -lint "$app/Info.plist" || bad=1
+  xcrun vtool -show-build "$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")" | grep -E 'platform|minos'
+fi
+if [ -f "$sim" ]; then
+  python3 -m apktoipa "$apk" -o "s-$kind.ipa" --host "$sim" >/dev/null || exit 1
+  rm -rf s; mkdir s; unzip -q "s-$kind.ipa" -d s; app=$(ls -d s/Payload/*.app); bid=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+  xcrun simctl install $id "$app" && xcrun simctl launch $id $bid || bad=1
+  for i in $(seq 1 ${WAIT:-60}); do
+    sleep 1; data=$(xcrun simctl get_app_container $id $bid data)
+    grep -rqs A2I-DONE "$data/Documents" "$data/Library" && break
+  done
+  sleep 2; xcrun simctl io $id screenshot "$out/$kind.png" 2>/dev/null
+  cp "$data/Documents/a2i.log" "$out/$kind.log" 2>/dev/null
+  grep -rhs 'A2I-\|404 \|js error' "$data/Documents" "$data/Library" | cut -c1-300 | sort -u | head -60
+  if [ "${NEED_DONE:-1}" = 1 ]; then grep -rhs 'A2I-DONE' "$data/Documents" "$data/Library" | grep -qv 'fail=[1-9]' || { echo "$kind: did not finish cleanly"; bad=1; }; fi
+  xcrun simctl terminate $id $bid 2>/dev/null
+  xcrun simctl spawn $id log show --last 2m --style compact --predicate "process == \"Host\" OR process == \"love\"" 2>/dev/null | grep -iE 'error|exception' | head -10
+fi
+exit $bad
