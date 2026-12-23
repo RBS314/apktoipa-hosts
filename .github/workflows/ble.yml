@@ -1,0 +1,19 @@
+name: ble
+on:
+  push:
+    paths: ['apktoipa/ble.py', 'tests/apps/ble/**', 'tests/test_units.py', '.github/workflows/ble.yml']
+permissions: {contents: read}
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export JAVA_HOME=$JAVA_HOME_21_X64 PATH=$JAVA_HOME_21_X64/bin:$PATH
+          pip install -q pillow; python3 tests/test_units.py
+          mkdir out; bash tests/apps/ble/build.sh $PWD/out
+          for k in java kotlin cpp; do echo "== $k"; python3 -m apktoipa --ble out/$k.apk | tee $k.txt; done
+          grep -q 'manufacturer data' java.txt; grep -q 'needs the raw' java.txt
+          grep -q 'service UUIDs' kotlin.txt; grep -q 'normal Bluetooth' kotlin.txt
+          grep -q 'C/C++ (libn.so)' cpp.txt; grep -q 'service data' cpp.txt; echo ALL-OK

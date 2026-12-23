@@ -32,6 +32,18 @@ There is no way around the last row: iOS has no Android runtime, and those apps 
 
 Google Play services (sign-in, push, purchases, ads) and Bluetooth plugins don't work in converted apps.
 
+## Bluetooth remotes (BLE advertisements)
+
+These commands run offline and upload nothing:
+
+```
+.venv\Scripts\python -m apktoipa --ble app.apk                             how the app advertises (Kotlin, Java, C++)
+.venv\Scripts\python -m apktoipa btsnoop_hci.log --ble-log remote.json      copy each button's signal from a log
+```
+
+The log is Android's own record of what the phone sent (Developer options > Bluetooth HCI snoop log). Signals that
+contain a counter or changing code can't be copied this way; the tool points this out when it sees it.
+
 ## How it works
 
 1. The APK is read locally (manifest, resources, icon, app type).

@@ -1,7 +1,7 @@
 import argparse
 import sys
 
-from . import ConvertError, __version__
+from . import ConvertError, __version__, ble
 from .apk import Apk
 from .build import convert
 from .detect import detect
@@ -17,6 +17,9 @@ def main():
     ap.add_argument("-o", "--out", help="output folder or file")
     ap.add_argument("-f", "--format", choices=("tipa", "ipa", "both"), default="tipa")
     ap.add_argument("--check", action="store_true", help="only say whether the APK can be converted")
+    ap.add_argument("--ble", action="store_true", help="report BLE advertising in an APK (offline)")
+    ap.add_argument("--ble-log", metavar="REMOTE.json", help="read button signals from an Android "
+                    "btsnoop_hci.log (given instead of an APK) into this file (offline)")
     ap.add_argument("--url", help="make an app that shows this website, with the APK's name and icon")
     ap.add_argument("--name", help="app name on the home screen")
     ap.add_argument("--bundle-id", help="iOS bundle identifier")
@@ -29,7 +32,14 @@ def main():
     failed = 0
     for path in a.apk:
         try:
-            if a.check:
+            if a.ble:
+                print("\n".join(ble.describe(ble.scan(Apk(path)))))
+            elif a.ble_log:
+                items, presses, notes = ble.read_log(path, a.ble_log)
+                print(f"{presses} presses, {len(items)} different signals" + (f", saved to {a.ble_log}" if items else ""))
+                for n in notes:
+                    print("Note: " + n)
+            elif a.check:
                 apk = Apk(path)
                 plan = detect(apk, a.url)
                 print(f"{'YES' if plan.supported else 'NO '}  {apk.label}: {plan.title}. {plan.detail}")
