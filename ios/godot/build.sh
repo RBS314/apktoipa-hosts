@@ -71,7 +71,7 @@ mkdir -p "$out"
 for sdk in iphoneos iphonesimulator; do
   extra=""; arch=arm64
   if [ $sdk = iphonesimulator ]; then
-    extra="-sim"
+    extra="-sim"; arch=$(uname -m)
     # Godot 3 ships an Intel-only simulator library; it runs under Rosetta.
     if [ "$major" = 3 ]; then arch=x86_64; fi
   fi

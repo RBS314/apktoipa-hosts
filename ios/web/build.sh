@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 sdk=$1; out=$2; app=$(mktemp -d)/Host.app; mkdir -p "$app"
-if [ "$sdk" = iphoneos ]; then target=arm64-apple-ios15.0; else target=arm64-apple-ios15.0-simulator; fi
+if [ "$sdk" = iphoneos ]; then target=arm64-apple-ios15.0; else target=$(uname -m)-apple-ios15.0-simulator; fi
 xcrun -sdk "$sdk" clang -target "$target" -fobjc-arc -Os -Wall -Wno-arc-performSelector-leaks -Wno-deprecated-declarations \
   main.m -o "$app/Host" -framework Foundation -framework CoreGraphics -framework UIKit -framework WebKit -framework AVFoundation -framework AudioToolbox -framework Network -lsqlite3
 cp shim.js Info.plist "$app/"
