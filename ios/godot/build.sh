@@ -25,7 +25,7 @@ run/main_scene="res://main.tscn"
 [rendering]
 vram_compression/import_etc=true
 vram_compression/import_etc2=true
-vram_compression/import_pvrtc=false
+vram_compression/import_pvrtc=true
 quality/driver/driver_name="GLES2"
 P
 printf '[gd_scene format=2]\n[node name="Main" type="Node"]\n' > proj/main.tscn
