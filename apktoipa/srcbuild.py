@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 from . import ConvertError, codesign, hosts, icons
-from .build import ORIENT, _host_path, _safe_join, _zip, safe_filename
+from .build import ORIENT, _host_path, _safe_join, _zip, host_is_simulator, safe_filename
 from .detect import Plan
 
 # Folders that are never part of a web app's shipped files.
@@ -228,6 +228,8 @@ def _patch_plist(app, plan, bid, label, version):
               "CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations",
               "CFBundleURLTypes"):
         p.pop(k, None)
+    if host_is_simulator(app):
+        p.pop("UIRequiredDeviceCapabilities", None)
     orient = ORIENT[plan.data.get("orientation", "any")]
     p.update({
         "CFBundleIdentifier": bid, "CFBundleName": label[:30], "CFBundleDisplayName": label,

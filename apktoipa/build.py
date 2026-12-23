@@ -4,6 +4,7 @@ import json
 import plistlib
 import re
 import shutil
+import struct
 import tempfile
 import zipfile
 from pathlib import Path
@@ -127,6 +128,33 @@ def _godot(apk, plan, app, log):
     (app / f"{exe}.pck").write_bytes(data)
 
 
+def host_is_simulator(app):
+    """True if the host's main executable is an iOS Simulator build (LC_BUILD_VERSION platform 7).
+
+    Simulator hosts are x86_64 (Intel runners) or arm64 (Apple Silicon); a device-only
+    'arm64' in UIRequiredDeviceCapabilities makes an x86_64 simulator refuse to open the app.
+    """
+    app = Path(app)
+    try:
+        exe = app / plistlib.loads((app / "Info.plist").read_bytes())["CFBundleExecutable"]
+        b = exe.read_bytes()
+    except (OSError, KeyError):
+        return False
+    if b[:4] != b"\xcf\xfa\xed\xfe" or len(b) < 20:
+        return False
+    off = 32
+    for _ in range(struct.unpack_from("<I", b, 16)[0]):
+        if off + 12 > len(b):
+            break
+        cmd, size = struct.unpack_from("<II", b, off)
+        if cmd == 0x32 and struct.unpack_from("<I", b, off + 8)[0] == 7:  # LC_BUILD_VERSION, PLATFORM_IOSSIMULATOR
+            return True
+        if size == 0:
+            break
+        off += size
+    return False
+
+
 def _patch_plist(app, apk, plan, bid):
     path = app / "Info.plist"
     p = plistlib.loads(path.read_bytes())
@@ -134,6 +162,8 @@ def _patch_plist(app, apk, plan, bid):
               "CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations",
               "CFBundleURLTypes"):
         p.pop(k, None)
+    if host_is_simulator(app):
+        p.pop("UIRequiredDeviceCapabilities", None)
     orient = ORIENT[plan.data["orientation"]]
     p.update({
         "CFBundleIdentifier": bid, "CFBundleName": apk.label[:30], "CFBundleDisplayName": apk.label,

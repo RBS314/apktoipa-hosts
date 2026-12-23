@@ -1,4 +1,5 @@
 """Offline checks: python -m unittest discover tests"""
+import plistlib
 import struct
 import sys
 import tempfile
@@ -129,6 +130,20 @@ class Units(unittest.TestCase):
     def test_src_bundle_id(self):
         self.assertEqual(srcbuild._bundle_id("com.ex.app"), "com.ex.app.apk2ipa")
         self.assertEqual(srcbuild._bundle_id("myapp"), "com.apktoipa.myapp.apk2ipa")
+
+    def test_host_is_simulator(self):
+        # A thin 64-bit Mach-O with one LC_BUILD_VERSION load command.
+        def macho(platform):
+            hdr = struct.pack("<IiiIIIII", 0xfeedfacf, 0x01000007, 3, 2, 1, 24, 0, 0)
+            return hdr + struct.pack("<IIIIII", 0x32, 24, platform, 15 << 16, 15 << 16, 0)
+        for platform, is_sim in ((7, True), (2, False)):
+            d = self._folder({"Host.app/Info.plist": plistlib.dumps({"CFBundleExecutable": "Host"}),
+                              "Host.app/Host": macho(platform)})
+            self.assertEqual(build.host_is_simulator(d / "Host.app"), is_sim)
+        # A non-Mach-O executable is treated as a device build (keeps arm64).
+        d = self._folder({"Host.app/Info.plist": plistlib.dumps({"CFBundleExecutable": "Host"}),
+                          "Host.app/Host": b"not macho"})
+        self.assertFalse(build.host_is_simulator(d / "Host.app"))
 
 
 if __name__ == "__main__":
