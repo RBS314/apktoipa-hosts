@@ -1,0 +1,42 @@
+name: real
+on:
+  workflow_dispatch:
+    inputs:
+      ids: {description: 'F-Droid package ids, space separated', required: true}
+      sim: {description: 'Also run them in the simulator with this host (empty = check only)', default: ''}
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: {IDS: '${{ inputs.ids }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q pillow; mkdir apks
+          get() { [[ "$1" =~ ^[A-Za-z0-9._]+$ ]] || return; v=$(curl -fsS https://f-droid.org/api/v1/packages/$1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["suggestedVersionCode"])') && curl -fsSL https://f-droid.org/repo/$1_$v.apk -o apks/$1.apk || echo "no download: $1"; }
+          export -f get; echo $IDS | tr ' ' '\n' | xargs -P 4 -I{} bash -c 'get {}'
+          python3 tests/survey.py apks
+      - if: inputs.sim != ''
+        uses: actions/upload-artifact@v4
+        with: {name: apks, path: apks, retention-days: 1}
+  sim:
+    needs: check
+    if: inputs.sim != ''
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: {GH_TOKEN: '${{ github.token }}', IDS: '${{ inputs.ids }}', H: '${{ inputs.sim }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: apks}
+      - run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][0])")
+          xcrun simctl boot $id
+          python3 -m pip install -q --break-system-packages pillow
+          gh release download "$H" -D hosts -p '*.zip'
+          xcrun simctl bootstatus $id >/dev/null
+          for a in apks/*.apk; do n=$(basename $a .apk); echo "##### $n"; WAIT=15 NEED_DONE=0 bash tests/sim.sh $n $a "hosts/$H-sim.zip" "hosts/$H.zip" out $id || echo "FAILED $n"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: real-results, path: "out/*.[pl][no]g", retention-days: 7}
