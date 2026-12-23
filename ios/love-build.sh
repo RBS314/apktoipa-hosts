@@ -6,6 +6,7 @@ if [ "$sdk" = iphonesimulator ]; then arch=$(uname -m); fi
 curl -fsSLO "https://github.com/love2d/love/releases/download/$v/love-$v-ios-source.zip"
 curl -fsSLO "https://github.com/love2d/love/releases/download/$v/love-$v-apple-libraries.zip"
 unzip -q "love-$v-ios-source.zip" -d src; unzip -q "love-$v-apple-libraries.zip" -d libs
+rm -rf src/__MACOSX libs/__MACOSX
 proj=$(find src -name love.xcodeproj | head -1); dir=$(dirname "$proj")
 if [ ! -d "$dir/ios/libraries" ]; then cp -R "$(find libs -type d -path '*iOS/libraries' | head -1)" "$dir/ios/libraries"; fi
 xcodebuild -project "$proj" -target love-ios -configuration Release -sdk "$sdk" -arch $arch ONLY_ACTIVE_ARCH=NO \
