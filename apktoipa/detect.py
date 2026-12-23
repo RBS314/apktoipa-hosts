@@ -76,7 +76,7 @@ HANDLED = {
     "cordova-plugin-androidx-adapter", "cordova-clipboard", "cordova-plugin-app-version",
     "cordova-plugin-geolocation", "cordova-plugin-console", "cordova-plugin-appversion",
     "cordova-plugin-advanced-http", "cordova-plugin-crosswalk-webview", "cordova-plugin-ionic-webview",
-    "cordova-plugin-ionic-keyboard", "ionic-plugin-keyboard", "cordova-plugin-exitapp",
+    "cordova-plugin-ionic-keyboard", "cordova-plugin-keyboard", "ionic-plugin-keyboard", "cordova-plugin-exitapp",
 }
 CAP_HANDLED = {
     "@capacitor/app", "@capacitor/browser", "@capacitor/clipboard", "@capacitor/device", "@capacitor/dialog",
@@ -218,22 +218,20 @@ def _godot(apk):
 
 def _plain_web(apk):
     """A hand-written Activity that shows bundled HTML in a WebView."""
-    urls = apk.dex_strings(rb"file:///android_asset/[\w./%\-]*")
     pages = [n for n in apk.names("assets/") if n.lower().endswith((".html", ".htm"))]
-    if not pages:
+    # Native apps often bundle some HTML (help, a web UI for remote control, card templates).
+    # Only a small app whose own code opens the page by its full address counts as a web app.
+    if not pages or sum(1 for _ in apk.manifest.iter("activity")) > 5:
         return None
     named = []
-    for u in urls:
-        path = "assets/" + u.decode().removeprefix("file:///android_asset/")
-        if path in pages:
-            named.append(path)
-        elif path + "index.html" in pages:
-            named.append(path + "index.html")
-    index = [n for n in pages if n.rsplit("/", 1)[-1].lower() in ("index.html", "index.htm")]
-    has_js = any(n.endswith(".js") for n in apk.names("assets/"))
+    for prefix in (b"file:///android_asset/", b"https://appassets.androidplatform.net/assets/"):
+        for u in apk.dex_strings(re.escape(prefix) + rb"[\w./%\-]*"):
+            path = "assets/" + u.decode().removeprefix(prefix.decode())
+            if path in pages:
+                named.append(path)
+            elif path.endswith("/") and path + "index.html" in pages:
+                named.append(path + "index.html")
     pick = sorted(named, key=lambda n: ("index" not in n.lower(), n.count("/"), len(n)))
-    if not pick and index and has_js and apk.dex_strings(rb"loadUrl|WebViewAssetLoader"):
-        pick = sorted(index, key=lambda n: (n.count("/"), len(n)))
     if not pick:
         return None
     # A licence or help page inside an ordinary app is not a web app.
