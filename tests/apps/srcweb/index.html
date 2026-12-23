@@ -1,0 +1,19 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="background:#fff;font:13px monospace"><h3>Source web test</h3><div id="out"></div>
+<!-- Built straight from this folder by `apktoipa tests/apps/srcweb`: no APK involved.
+     harness.js is copied in beside this file by the `src` workflow. -->
+<script src="harness.js"></script><script>
+runChecks('srcweb', {
+  dom: async function () { return document.querySelector('h3').textContent === 'Source web test'; },
+  fetchLocal: async function () { return (await (await fetch('data/info.json')).json()).ok === true; },
+  subfolder: async function () { return (await (await fetch('sub/deep.txt')).text()).trim() === 'deep'; },
+  missing404: async function () { return (await fetch('data/nope.json')).status === 404; },
+  localStorage: async function () { localStorage.setItem('a', '1'); return localStorage.getItem('a') === '1'; },
+  indexedDB: function () { return new Promise(function (ok, no) { var q = indexedDB.open('t', 1);
+    q.onupgradeneeded = function () { q.result.createObjectStore('s'); }; q.onsuccess = function () { ok(true); };
+    q.onerror = function () { no(q.error); }; }); },
+  wasm: async function () { await WebAssembly.instantiate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); return true; },
+  webgl: async function () { return !!document.createElement('canvas').getContext('webgl'); }
+});
+</script></body></html>

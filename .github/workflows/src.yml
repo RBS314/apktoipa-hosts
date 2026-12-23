@@ -1,0 +1,26 @@
+name: src
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apktoipa/srcbuild.py', 'apktoipa/__main__.py', 'tests/apps/srcweb/**',
+            'tests/apps/harness.js', 'tests/sim.sh', '.github/workflows/src.yml']
+permissions: {contents: read}
+jobs:
+  sim:
+    runs-on: macos-15-intel   # Apple Silicon runners are often out of capacity
+    timeout-minutes: 25
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          # Build an iOS app straight from a source folder (no APK) and run it in the simulator.
+          cp tests/apps/harness.js tests/apps/srcweb/
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][0])")
+          xcrun simctl boot $id &
+          python3 -m pip install -q --break-system-packages pillow
+          gh release download web -D hosts -p '*.zip'
+          wait; xcrun simctl bootstatus $id >/dev/null
+          bash tests/sim.sh srcweb tests/apps/srcweb hosts/web-sim.zip hosts/web.zip out $id
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: result-srcweb, path: "out/*.[pl][no]g", retention-days: 7}

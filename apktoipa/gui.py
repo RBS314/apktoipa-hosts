@@ -11,6 +11,7 @@ from . import ConvertError
 from .apk import Apk
 from .build import convert
 from .detect import detect
+from .srcbuild import build_src, detect_src
 
 
 class Window(tk.Tk):
@@ -25,11 +26,15 @@ class Window(tk.Tk):
         f = ttk.Frame(self, padding=14)
         f.pack(fill="both", expand=True)
         f.columnconfigure(1, weight=1)
-        for row, (text, var, cmd) in enumerate((("APK file", self.apk, self.pick),
-                                                ("Save to folder", self.out, self.pick_out))):
-            ttk.Label(f, text=text).grid(row=row, column=0, sticky="w", pady=4)
-            ttk.Entry(f, textvariable=var).grid(row=row, column=1, sticky="ew", padx=8)
-            ttk.Button(f, text="Browse...", command=cmd).grid(row=row, column=2)
+        ttk.Label(f, text="APK or source folder").grid(row=0, column=0, sticky="w", pady=4)
+        ttk.Entry(f, textvariable=self.apk).grid(row=0, column=1, sticky="ew", padx=8)
+        pick_bar = ttk.Frame(f)
+        pick_bar.grid(row=0, column=2)
+        ttk.Button(pick_bar, text="APK...", command=self.pick, width=7).pack(side="left")
+        ttk.Button(pick_bar, text="Folder...", command=self.pick_folder, width=8).pack(side="left", padx=(4, 0))
+        ttk.Label(f, text="Save to folder").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Entry(f, textvariable=self.out).grid(row=1, column=1, sticky="ew", padx=8)
+        ttk.Button(f, text="Browse...", command=self.pick_out).grid(row=1, column=2)
         ttk.Label(f, text="Website (optional)").grid(row=2, column=0, sticky="w", pady=4)
         ttk.Entry(f, textvariable=self.url).grid(row=2, column=1, sticky="ew", padx=8)
         ttk.Label(f, text="Fill in only to turn the app into its website.").grid(row=3, column=1, sticky="w", padx=8)
@@ -59,6 +64,14 @@ class Window(tk.Tk):
                 self.out.set(str(Path(p).parent))
             self.start(True)
 
+    def pick_folder(self):
+        p = filedialog.askdirectory(title="Choose a folder of web source")
+        if p:
+            self.apk.set(p)
+            if not self.out.get():
+                self.out.set(str(Path(p).parent))
+            self.start(True)
+
     def pick_out(self):
         p = filedialog.askdirectory()
         if p:
@@ -72,8 +85,8 @@ class Window(tk.Tk):
 
     def start(self, check):
         path = self.apk.get().strip().strip('"')
-        if not os.path.isfile(path):
-            return self.say("Choose an APK file first.", "bad")
+        if not (os.path.isfile(path) or os.path.isdir(path)):
+            return self.say("Choose an APK file or a source folder first.", "bad")
         out = self.out.get().strip() or str(Path(path).parent)
         self.log.config(state="normal")
         self.log.delete("1.0", "end")
@@ -87,19 +100,25 @@ class Window(tk.Tk):
 
     def work(self, check, path, out, fmt, url):
         put = lambda t, tag="": self.events.put((t, tag))
+        is_dir = os.path.isdir(path)
         try:
             if check:
-                apk = Apk(path)
-                plan = detect(apk, url)
-                put(f"{apk.label} {apk.version}")
-                put(("Can be converted: " if plan.supported else "Can't be converted: ") + plan.title,
-                    "good" if plan.supported else "bad")
+                if is_dir:
+                    plan = detect_src(path, url)
+                    put(f"{plan.data['label']} {plan.data.get('version', '')}".strip())
+                    put("Can be built: " + plan.title, "good")
+                else:
+                    apk = Apk(path)
+                    plan = detect(apk, url)
+                    put(f"{apk.label} {apk.version}")
+                    put(("Can be converted: " if plan.supported else "Can't be converted: ") + plan.title,
+                        "good" if plan.supported else "bad")
                 put(plan.detail)
                 for w in plan.warnings:
                     put("Warning: " + w)
             else:
                 os.makedirs(out, exist_ok=True)
-                convert(path, out, fmt, url, log=put)
+                (build_src if is_dir else convert)(path, out, fmt, url, log=put)
                 put("Done. Copy the file to your iPhone and open it with TrollStore.", "good")
         except ConvertError as e:
             put(str(e), "bad")

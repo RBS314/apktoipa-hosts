@@ -1,10 +1,12 @@
 import argparse
+import os
 import sys
 
 from . import ConvertError, __version__, ble
 from .apk import Apk
 from .build import convert
 from .detect import detect
+from .srcbuild import build_src, detect_src
 
 
 def main():
@@ -13,7 +15,7 @@ def main():
             s.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="apktoipa", description="Convert portable APKs to .tipa/.ipa. "
                                  "Run without arguments to open the window.")
-    ap.add_argument("apk", nargs="*", help=".apk, .apks, .apkm or .xapk")
+    ap.add_argument("apk", nargs="*", help=".apk/.apks/.apkm/.xapk, or a folder of web source")
     ap.add_argument("-o", "--out", help="output folder or file")
     ap.add_argument("-f", "--format", choices=("tipa", "ipa", "both"), default="tipa")
     ap.add_argument("--check", action="store_true", help="only say whether the APK can be converted")
@@ -39,6 +41,11 @@ def main():
                 print(f"{presses} presses, {len(items)} different signals" + (f", saved to {a.ble_log}" if items else ""))
                 for n in notes:
                     print("Note: " + n)
+            elif a.check and os.path.isdir(path):
+                plan = detect_src(path, a.url)
+                print(f"YES  {plan.data['label']}: {plan.title}. {plan.detail}")
+                for w in plan.warnings:
+                    print("     Warning: " + w)
             elif a.check:
                 apk = Apk(path)
                 plan = detect(apk, a.url)
@@ -46,6 +53,8 @@ def main():
                 for w in plan.warnings:
                     print("     Warning: " + w)
                 failed += not plan.supported
+            elif os.path.isdir(path):
+                build_src(path, a.out, a.format, a.url, a.bundle_id, a.name, a.host)
             else:
                 convert(path, a.out, a.format, a.url, a.bundle_id, a.name, a.host)
         except ConvertError as e:

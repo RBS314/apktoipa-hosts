@@ -16,6 +16,28 @@ Copy the result to the iPhone and open it with TrollStore (`.tipa`), or install 
 
 `.apk`, `.apks`, `.apkm` and `.xapk` files are accepted.
 
+## From a source folder (no APK)
+
+Give it a **folder of web source** instead of an APK and it builds the same iOS app. In the window, use the
+**Folder...** button; on the command line, just pass the folder:
+
+```
+.venv\Scripts\python -m apktoipa C:\path\to\my-web-app -o C:\out    build a folder
+.venv\Scripts\python -m apktoipa --check C:\path\to\my-web-app      only say what it found
+```
+
+It auto-detects the folder and picks the build root for you:
+
+| Folder holds | Detected as |
+|---|---|
+| `capacitor.config.json`/`.ts`, or a `@capacitor/*` dependency | Capacitor / Ionic app (uses `webDir`) |
+| `config.xml` with a Cordova `<widget>` and a `www/` folder | Cordova app |
+| an `index.html` (at the root, or in `www`/`dist`/`build`/`public`/...) | plain web app |
+
+`node_modules`, `.git`, `platforms` and other build junk are skipped. The app's name, version and bundle id come
+from the project files when present, and `--name` / `--bundle-id` override them. Only **web** source builds this way
+— Android (Java/Kotlin), Flutter, React Native and native Swift source can't be turned into an iOS app by a tool.
+
 ## What can be converted
 
 | APK made with | Result |

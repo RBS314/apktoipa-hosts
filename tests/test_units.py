@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from apktoipa import ConvertError, ble, build, codesign, detect, icons, pck  # noqa: E402
+from apktoipa import ConvertError, ble, build, codesign, detect, icons, pck, srcbuild  # noqa: E402
 
 
 class Units(unittest.TestCase):
@@ -72,6 +72,63 @@ class Units(unittest.TestCase):
     def test_ble_popup_records_are_ignored(self):
         d = bytes.fromhex("06ff4c00070100")
         self.assertEqual(ble.buttons(self.snoop([(0, 0x2008, bytes([len(d)]) + d + bytes(24)), (1, 0x200A, b"\1")]))[0], [])
+
+
+    @staticmethod
+    def _folder(files):
+        d = Path(tempfile.mkdtemp())
+        for rel, data in files.items():
+            p = d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data if isinstance(data, bytes) else data.encode())
+        return d
+
+    def test_src_plain_web(self):
+        d = self._folder({"index.html": "<script>1</script>", "app.js": "x"})
+        plan = srcbuild.detect_src(d)
+        self.assertEqual(plan.kind, "web")
+        self.assertEqual(plan.data["rootdir"], d.resolve())
+
+    def test_src_web_in_dist(self):
+        d = self._folder({"package.json": '{"name":"My App","version":"2.1"}', "dist/index.html": "<b>"})
+        plan = srcbuild.detect_src(d)
+        self.assertEqual((plan.kind, plan.data["label"], plan.data["version"]), ("web", "My App", "2.1"))
+        self.assertEqual(plan.data["rootdir"].name, "dist")
+
+    def test_src_cordova(self):
+        cfg = ('<?xml version="1.0"?><widget id="com.ex.game" version="3.4" '
+               'xmlns="http://www.w3.org/ns/widgets"><name>Game</name>'
+               '<content src="main.html"/><preference name="Fullscreen" value="true"/>'
+               '<preference name="orientation" value="landscape"/></widget>')
+        d = self._folder({"config.xml": cfg, "www/index.html": "<b>", "www/main.html": "<b>"})
+        plan = srcbuild.detect_src(d)
+        self.assertEqual(plan.kind, "cordova")
+        self.assertEqual((plan.data["label"], plan.data["package"], plan.data["version"]), ("Game", "com.ex.game", "3.4"))
+        self.assertEqual((plan.data["start"], plan.data["fullscreen"], plan.data["orientation"]),
+                         ("main.html", True, "landscape"))
+
+    def test_src_capacitor_json(self):
+        d = self._folder({"capacitor.config.json": '{"appId":"com.ex.cap","appName":"Cap","webDir":"build"}',
+                          "build/index.html": "<b>"})
+        plan = srcbuild.detect_src(d)
+        self.assertEqual((plan.kind, plan.data["package"], plan.data["rootdir"].name), ("capacitor", "com.ex.cap", "build"))
+
+    def test_src_capacitor_by_dep(self):
+        d = self._folder({"package.json": '{"name":"c","dependencies":{"@capacitor/core":"5"}}', "www/index.html": "<b>"})
+        self.assertEqual(srcbuild.detect_src(d).kind, "capacitor")
+
+    def test_src_unsupported_folder(self):
+        d = self._folder({"MainActivity.kt": "class X", "build.gradle": "x"})
+        with self.assertRaises(ConvertError):
+            srcbuild.detect_src(d)
+
+    def test_src_skips_node_modules(self):
+        d = self._folder({"node_modules/pkg/index.html": "<b>", "src/index.html": "<b>"})
+        self.assertEqual(srcbuild.detect_src(d).data["rootdir"].name, "src")
+
+    def test_src_bundle_id(self):
+        self.assertEqual(srcbuild._bundle_id("com.ex.app"), "com.ex.app.apk2ipa")
+        self.assertEqual(srcbuild._bundle_id("myapp"), "com.apktoipa.myapp.apk2ipa")
 
 
 if __name__ == "__main__":
