@@ -27,4 +27,5 @@ if [ -f "$sim" ]; then
   xcrun simctl terminate $id $bid 2>/dev/null
   xcrun simctl spawn $id log show --last 2m --style compact --predicate "process == \"Host\" OR process == \"love\"" 2>/dev/null | grep -iE 'error|exception' | head -10
 fi
+[ -f "$sim" ] || { echo "$kind: NOT RUN, there is no simulator host"; bad=1; }
 exit $bad

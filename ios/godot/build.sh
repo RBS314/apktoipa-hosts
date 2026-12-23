@@ -69,8 +69,13 @@ fi
 ls xc; test -d xc/Host.xcodeproj
 mkdir -p "$out"
 for sdk in iphoneos iphonesimulator; do
-  extra=""; [ $sdk = iphonesimulator ] && extra="-sim"
-  if xcodebuild -project xc/Host.xcodeproj -target Host -configuration Release -sdk $sdk -arch arm64 ONLY_ACTIVE_ARCH=NO \
+  extra=""; arch=arm64
+  if [ $sdk = iphonesimulator ]; then
+    extra="-sim"
+    # Godot 3 ships an Intel-only simulator library; it runs under Rosetta.
+    if [ "$major" = 3 ]; then arch=x86_64; fi
+  fi
+  if xcodebuild -project xc/Host.xcodeproj -target Host -configuration Release -sdk $sdk -arch $arch ONLY_ACTIVE_ARCH=NO \
       IPHONEOS_DEPLOYMENT_TARGET=15.0 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
       SYMROOT="$PWD/build" -quiet > $sdk.log 2>&1; then
     (cd build/Release-$sdk && strip -x Host.app/Host 2>/dev/null || true; zip -qry "$out/godot-$v$extra.zip" Host.app)
