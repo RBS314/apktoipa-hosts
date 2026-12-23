@@ -1,0 +1,20 @@
+name: godot
+run-name: godot ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: 'Stable Godot version, e.g. 4.3', required: true}
+permissions: {contents: write}
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env: {GH_TOKEN: '${{ github.token }}', V: '${{ inputs.version }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          [[ "$V" =~ ^[34]\.[0-9]+(\.[0-9]+)?$ ]] || { echo "bad version"; exit 1; }
+          mkdir w; cd w; bash ../ios/godot/build.sh "$V" "$GITHUB_WORKSPACE/out"
+          ls -la ../out
+          gh release view "godot-$V" >/dev/null 2>&1 || gh release create "godot-$V" -t "Godot $V host" -n "Compiled iOS host app"
+          gh release upload "godot-$V" ../out/*.zip --clobber
