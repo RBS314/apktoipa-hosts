@@ -20,7 +20,7 @@ jobs:
           python3 -m pip install -q --break-system-packages pillow
           gh release download web -D hosts -p '*.zip'
           wait; xcrun simctl bootstatus $id >/dev/null
-          bash tests/sim.sh srcweb tests/apps/srcweb hosts/web-sim.zip hosts/web.zip out $id
+          A2I_DEBUG=1 bash tests/sim.sh srcweb tests/apps/srcweb hosts/web-sim.zip hosts/web.zip out $id
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: result-srcweb, path: "out/*.[pl][no]g", retention-days: 7}

@@ -15,7 +15,21 @@ fi
 if [ -f "$sim" ]; then
   python3 -m apktoipa "$apk" -o "s-$kind.ipa" --host "$sim" >/dev/null || exit 1
   rm -rf s; mkdir s; unzip -q "s-$kind.ipa" -d s; app=$(ls -d s/Payload/*.app); bid=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-  xcrun simctl install $id "$app" && xcrun simctl launch $id $bid || bad=1
+  if [ -n "${A2I_DEBUG:-}" ]; then
+    echo "--- sim app diagnostics ---"
+    plutil -extract UIRequiredDeviceCapabilities xml1 -o - "$app/Info.plist" 2>&1 | tr -d '\n' | sed 's/  */ /g'; echo
+    plutil -extract CFBundleSupportedPlatforms xml1 -o - "$app/Info.plist" 2>&1 | tr -d '\n' | sed 's/  */ /g'; echo
+    file "$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+    codesign -dvvv "$app" 2>&1 | grep -E 'Identifier|Format|CodeDirectory|flags|Sealed|Platform'
+    codesign --verify --deep --strict --verbose=4 "$app" 2>&1 | head -20
+    echo "--- end diagnostics ---"
+  fi
+  xcrun simctl install $id "$app" 2>&1 | head -5
+  if ! xcrun simctl launch $id $bid 2>launch.err; then
+    bad=1; echo "LAUNCH FAILED:"; cat launch.err
+    xcrun simctl spawn $id log show --last 2m --style compact 2>/dev/null \
+      | grep -iE "$bid|amfi|SpringBoard|installd|invalid|denied|entitlement|signature|CodeResources" | head -25
+  fi
   for i in $(seq 1 ${WAIT:-60}); do
     sleep 1; data=$(xcrun simctl get_app_container $id $bid data)
     grep -rqs A2I-DONE "$data/Documents" "$data/Library" && break
