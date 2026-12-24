@@ -24,11 +24,17 @@ if [ -f "$sim" ]; then
     codesign --verify --deep --strict --verbose=4 "$app" 2>&1 | head -20
     echo "--- end diagnostics ---"
   fi
+  # apktoipa's ad-hoc seal targets TrollStore, which ignores the resource directory; the
+  # simulator enforces it. Re-sign this copy with Apple's codesign so the run test checks
+  # that the host and converted content actually launch. The device branch above still
+  # verifies apktoipa's own signature.
+  codesign -f -s - --deep "$app" >/dev/null 2>&1 || echo "re-sign for simulator failed"
   xcrun simctl install $id "$app" 2>&1 | head -5
   if ! xcrun simctl launch $id $bid 2>launch.err; then
     bad=1; echo "LAUNCH FAILED:"; cat launch.err
-    xcrun simctl spawn $id log show --last 2m --style compact 2>/dev/null \
-      | grep -iE "$bid|amfi|SpringBoard|installd|invalid|denied|entitlement|signature|CodeResources" | head -25
+    xcrun simctl spawn $id log show --last 2m --style compact --predicate \
+      'sender == "amfid" OR process == "installd" OR process == "SpringBoard" OR process == "runningboardd"' \
+      2>/dev/null | grep -iE "$bid|invalid|denied|entitlement|signature|refus|reject" | head -25
   fi
   for i in $(seq 1 ${WAIT:-60}); do
     sleep 1; data=$(xcrun simctl get_app_container $id $bid data)

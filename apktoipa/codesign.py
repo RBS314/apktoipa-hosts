@@ -156,10 +156,13 @@ def _seal(bundle, main):
             continue
         if any(n in p.parents for n in nested):
             continue
+        # Info.plist and PkgInfo are sealed through the CodeDirectory's special slots,
+        # not the resource directory; codesign --strict rejects the seal if they appear here.
+        if rel in ("Info.plist", "PkgInfo"):
+            continue
         data = p.read_bytes()
         files[rel] = hashlib.sha1(data).digest()
-        if rel not in ("Info.plist", "PkgInfo"):
-            files2[rel] = {"hash2": hashlib.sha256(data).digest()}
+        files2[rel] = {"hash2": hashlib.sha256(data).digest()}
     for n in nested:
         exe = n / plistlib.loads((n / "Info.plist").read_bytes())["CFBundleExecutable"]
         files2[n.relative_to(bundle).as_posix()] = {
