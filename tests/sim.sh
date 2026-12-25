@@ -3,6 +3,10 @@
 set -uo pipefail
 kind=$1; apk=$2; sim=$3; dev=$4; out=$5; id=$6; bad=0
 mkdir -p "$out"
+
+# `log show` and simctl can occasionally stall on a loaded runner; never let one hang the job.
+bounded() { local t=$1; shift; "$@" & local p=$!; ( sleep "$t"; kill -9 "$p" 2>/dev/null ) & local k=$!;
+  wait "$p" 2>/dev/null; local r=$?; kill "$k" 2>/dev/null; return $r; }
 if [ -f "$dev" ]; then   # the real device build: structure and signature
   python3 -m apktoipa "$apk" -o "$out/$kind.tipa" --host "$dev" || exit 1
   rm -rf d; mkdir d; unzip -q "$out/$kind.tipa" -d d; app=$(ls -d d/Payload/*.app)
@@ -33,10 +37,10 @@ if [ -f "$sim" ]; then
   # that the host and converted content actually launch. The device branch above still
   # verifies apktoipa's own signature.
   codesign -f -s - --deep "$app" >/dev/null 2>&1 || echo "re-sign for simulator failed"
-  xcrun simctl install $id "$app" 2>&1 | head -5
-  if ! xcrun simctl launch $id $bid 2>launch.err; then
+  bounded 120 xcrun simctl install $id "$app" 2>&1 | head -5
+  if ! bounded 120 xcrun simctl launch $id $bid 2>launch.err; then
     bad=1; echo "LAUNCH FAILED:"; cat launch.err
-    xcrun simctl spawn $id log show --last 2m --style compact --predicate \
+    bounded 90 xcrun simctl spawn $id log show --last 2m --style compact --predicate \
       'sender == "amfid" OR process == "installd" OR process == "SpringBoard" OR process == "runningboardd"' \
       2>/dev/null | grep -iE "$bid|invalid|denied|entitlement|signature|refus|reject" | head -25
   fi
@@ -49,7 +53,7 @@ if [ -f "$sim" ]; then
   grep -rhs 'A2I-\|404 \|js error' "$data/Documents" "$data/Library" | cut -c1-300 | sort -u | head -60
   if [ "${NEED_DONE:-1}" = 1 ]; then grep -rhs 'A2I-DONE' "$data/Documents" "$data/Library" | grep -qv 'fail=[1-9]' || { echo "$kind: did not finish cleanly"; bad=1; }; fi
   xcrun simctl terminate $id $bid 2>/dev/null
-  xcrun simctl spawn $id log show --last 2m --style compact --predicate "process == \"Host\" OR process == \"love\"" 2>/dev/null | grep -iE 'error|exception' | head -10
+  bounded 90 xcrun simctl spawn $id log show --last 2m --style compact --predicate "process == \"Host\" OR process == \"love\"" 2>/dev/null | grep -iE 'error|exception' | head -10
 fi
 [ -f "$sim" ] || { echo "$kind: NOT RUN, there is no simulator host"; bad=1; }
 exit $bad
